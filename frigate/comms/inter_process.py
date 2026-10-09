@@ -106,6 +106,9 @@ class InterProcessRequestor:
     def __init__(self) -> None:
         self.context = zmq.Context()
         self.socket = self._make_socket()
+        # Shared by threads; a REQ socket must not interleave send/recv
+        # pairs, and a timed-out socket is replaced under the same lock.
+        self.lock = threading.Lock()
 
     def _make_socket(self) -> zmq.Socket:
         socket = self.context.socket(zmq.REQ)
@@ -122,23 +125,24 @@ class InterProcessRequestor:
         Returns the peer's reply, or an empty string if the peer did not
         answer within REQUEST_TIMEOUT_MS.
         """
-        try:
-            self.socket.send_json((topic, data))
-            return self.socket.recv_json()
-        except zmq.Again:
-            # Timed out. A REQ socket enforces strict send/recv
-            # alternation, so after a missed reply it is stuck in the
-            # wrong state and every later request on it would fail.
-            # Discard it and reconnect -- the "lazy pirate" pattern.
-            logger.warning(
-                "Timed out waiting for inter-process reply on topic %s, resetting socket",
-                topic,
-            )
-            self.socket.close(linger=0)
-            self.socket = self._make_socket()
-            return ""
-        except zmq.ZMQError:
-            return ""
+        with self.lock:
+            try:
+                self.socket.send_json((topic, data))
+                return self.socket.recv_json()
+            except zmq.Again:
+                # Timed out. A REQ socket enforces strict send/recv
+                # alternation, so after a missed reply it is stuck in the
+                # wrong state and every later request on it would fail.
+                # Discard it and reconnect -- the "lazy pirate" pattern.
+                logger.warning(
+                    "Timed out waiting for inter-process reply on topic %s, resetting socket",
+                    topic,
+                )
+                self.socket.close(linger=0)
+                self.socket = self._make_socket()
+                return ""
+            except zmq.ZMQError:
+                return ""
 
     def stop(self) -> None:
         self.socket.close(linger=0)
