@@ -910,6 +910,35 @@ mod ffi_guard_tests {
         );
     }
 
+    /// `nms_boxes` takes corner boxes `(x1, y1, x2, y2)`.  Upstream Frigate
+    /// #23876 fixed Python callers that passed corner boxes to
+    /// `cv2.dnn.NMSBoxes`, which reads them as `(x, y, w, h)`: every box
+    /// grows toward the bottom-right by its distance from the origin, so
+    /// separate objects far from (0, 0) overlap and suppress each other.
+    /// This pins the Rust NMS (the fork's first choice before that cv2
+    /// fallback) to corner semantics.
+    #[test]
+    fn nms_boxes_keeps_separate_boxes_far_from_origin() {
+        #[rustfmt::skip]
+        let boxes = [
+            600.0f32, 400.0, 650.0, 450.0, // A
+            660.0, 400.0, 710.0, 450.0,    // B: 10 px right of A, no overlap
+            602.0, 402.0, 652.0, 452.0,    // C: near-duplicate of A (IoU ~0.85)
+        ];
+        let scores = [0.9f32, 0.8, 0.7];
+        let mut out = vec![u32::MAX; 3];
+        let kept =
+            unsafe { nms_boxes(boxes.as_ptr(), scores.as_ptr(), 3, 0.4, out.as_mut_ptr(), 3) };
+        assert_eq!(&out[..kept as usize], &[0, 1], "A and B kept, C suppressed");
+
+        // Read as (x, y, w, h), A and B would be 650x450 and 710x450 boxes
+        // with IoU ~0.77, so B would be dropped.
+        let as_xywh = |b: &[f32]| (b[0], b[1], b[0] + b[2], b[1] + b[3]);
+        let (a, b) = (as_xywh(&boxes[0..4]), as_xywh(&boxes[4..8]));
+        let area = |r: &(f32, f32, f32, f32)| (r.2 - r.0) * (r.3 - r.1);
+        assert!(box_iou(&a, &b, area(&a), area(&b)) > 0.4);
+    }
+
     /// A NaN score must not abort the process.  Before `score_desc` this
     /// panicked inside sort_unstable_by for ~60% of seeds at n >= 21.
     #[test]
