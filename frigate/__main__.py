@@ -17,13 +17,15 @@ from frigate.util.services import set_file_limit
 
 
 def main() -> None:
-    # Raise the open file limit before mp.Manager() starts the forkserver:
-    # every Frigate process is forked from it and inherits its limit, so a
-    # raise done later (FrigateApp.start) only reached the main process and
-    # the rest kept containerd's default soft limit of 1024.
+    # Raise the open file limit before the forkserver starts: every Frigate
+    # process is forked from it and inherits its limit, so a raise done later
+    # (FrigateApp.start) only reached the main process and the rest kept
+    # containerd's default soft limit of 1024.
     set_file_limit()
 
-    manager = mp.Manager()
+    # Fork this manager so the forkserver does not start until the first
+    # worker process, after the config has applied environment_vars.
+    manager = mp.get_context("fork").Manager()
     faulthandler.enable()
 
     # Setup the logging thread
