@@ -6,7 +6,7 @@ This document provides coding guidelines and best practices for contributing to 
 
 Frigate NVR is a realtime object detection system for IP cameras that uses:
 
-- **Backend**: Python 3.13+ with FastAPI, OpenCV, TensorFlow/ONNX
+- **Backend**: Python 3.11 with FastAPI, OpenCV, TensorFlow/ONNX
 - **Frontend**: React with TypeScript, Vite, TailwindCSS
 - **Architecture**: Multiprocessing design with ZMQ and MQTT communication
 - **Focus**: Minimal resource usage with maximum performance
@@ -23,7 +23,7 @@ When reviewing code, do NOT comment on:
 
 ### Python Requirements
 
-- **Compatibility**: Python 3.13+
+- **Compatibility**: Python 3.11 (the version in the Docker images, CI and `frigate/mypy.ini`)
 - **Language Features**: Use modern Python features:
   - Pattern matching
   - Type hints (comprehensive typing preferred)
@@ -142,8 +142,7 @@ When reviewing code, do NOT comment on:
 
 ### Internationalization (i18n)
 
-- **CRITICAL**: Never write user-facing strings directly in components
-- **Always use react-i18next**: Import and use the `t()` function
+- User-facing strings go through react-i18next's `t()`, never directly in components, so they can be translated
 
   ```tsx
   import { useTranslation } from "react-i18next";
@@ -207,7 +206,6 @@ Key rules enforced:
 
 ### Test Best Practices
 
-- Always have a way to test your work and confirm your changes
 - Write tests for bug fixes to prevent regressions
 - Test edge cases and error conditions
 - Mock external dependencies (cameras, APIs, hardware)
@@ -239,7 +237,7 @@ python3 -u -m mypy --config-file frigate/mypy.ini frigate
 # Regenerate the OpenAPI spec after adding, changing, or removing an API
 # endpoint or its auth dependency — outputs docs/static/frigate-api.yaml,
 # annotated with each endpoint's auth requirement (admin / any / camera /
-# public). NEVER edit that file by hand. CI runs the --check variant and fails
+# public). Do not edit that file by hand. CI runs the --check variant and fails
 # if it is out of date. (from repo root)
 python3 generate_api_auth_spec.py
 python3 generate_api_auth_spec.py --check
@@ -284,7 +282,7 @@ npx playwright test --config e2e/playwright.config.ts --project=desktop
 PYTHONPATH=. python3 web/e2e/fixtures/mock-data/generate-mock-data.py
 
 # Regenerate config translations from Pydantic models — outputs to
-# web/public/locales/en/config/{global,cameras}.json. NEVER edit those
+# web/public/locales/en/config/{global,cameras}.json. Do not edit those
 # JSON files by hand; change the Pydantic field title/description and
 # re-run this script. (from repo root)
 python3 generate_config_translations.py
